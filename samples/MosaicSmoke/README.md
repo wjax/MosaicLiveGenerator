@@ -94,7 +94,7 @@ Edit `example-config.json` to change source URIs, layout, output, etc. The shape
 ```jsonc
 {
   "sources": [
-    { "name": "...", "uri": "udp://239.0.0.1:5001", "protocol": "MpegTsUdp" }
+    { "name": "...", "uri": "udp://239.0.0.1:5001", "protocol": "MpegTsUdp", "fit": "Letterbox" }
   ],
   "grid":   { "rows": 2, "cols": 2 },        // either grid…
   "cells":  [ /* { x, y, width, height } */ ],// …or explicit normalized rects
@@ -104,17 +104,46 @@ Edit `example-config.json` to change source URIs, layout, output, etc. The shape
     "hwAccel": "none"                         // "none" | "nvidia" | "intel"
   },
   "chrome": {
-    "backgroundColor": "black", "borderPx": 2, "showLabels": true,
+    "backgroundColor": "black", "borderPx": 2, "borderColor": "white",
+    "showLabels": true, "labelFontSize": 18,
     "labelFontFile": "C:/Windows/Fonts/arial.ttf"  // required on Windows; drawtext needs an explicit font
   },
-  "ffmpeg": { "binaryPath": "./lib/ffmpeg.exe" } // optional; --ffmpeg CLI flag wins
+  "ffmpeg": { /* see table below */ }
 }
 ```
+
+Every key except `sources`, `output.uri` and `output.protocol` is optional; omitted keys use the defaults below. The program prints the effective decode settings as a `[config]` line at startup.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `sources[].fit` | `Letterbox` | `Letterbox` \| `Crop` \| `Stretch` |
+| `output.width` / `height` | 1920 / 1080 | Even numbers |
+| `output.frameRate` | 25 | 1–60 |
+| `output.bitrateKbps` | 6000 | CBR target |
+| `output.gopSeconds` | 1 | Keyframe interval |
+| `output.lowLatency` | true | Fastest encoder presets, zero-latency tuning |
+| `output.hwAccel` | `none` | Encoder: `none` \| `nvidia` \| `intel` |
+| `chrome.backgroundColor` | `black` | Canvas and letterbox color |
+| `chrome.borderPx` / `borderColor` | 0 / `white` | Tile borders |
+| `chrome.showLabels` / `labelFontSize` / `labelFontFile` | false / 18 / – | Source-name labels |
+| `ffmpeg.binaryPath` | PATH lookup | `--ffmpeg` CLI flag wins |
+| `ffmpeg.logStderr` | true | Log ffmpeg stderr (shows `speed=`) |
+| `ffmpeg.startupTimeoutSeconds` | 10 | Max wait for the first frame |
+| `ffmpeg.decoderThreads` | 4 | Threads per input decoder (software decode). More = more throughput, ~1 frame extra delay per thread. 0 = ffmpeg auto |
+| `ffmpeg.hardwareDecode` | false | Decode on the `hwAccel` GPU (nvidia: NVDEC + GPU scaling) |
+| `ffmpeg.udpFifoSize` | 1000000 | UDP input buffer, in 188-byte packets. Lower it to cap how much latency can build up (≈ bitrate_bps / 1504 × seconds) |
+| `ffmpeg.extraHwFrames` | 4 | Extra GPU decode surfaces (nvidia + hardwareDecode). Raise on "No decoder surfaces left" |
 
 **`hwAccel`** picks the H.264 encoder:
 - `"none"` (default) — software `libx264`. Works everywhere.
 - `"nvidia"` — `h264_nvenc` (NVIDIA GPU + driver 570+).
 - `"intel"` — `h264_qsv` (Intel iGPU or Arc).
+
+Inputs are decoded in software unless `"hardwareDecode": true` is set (`FfmpegOptions.HardwareDecode`, off by default). With `"nvidia"`, decoding runs on NVDEC and each frame is resized on the GPU (`scale_cuda`) before only the tile is copied back to system memory. Requires an ffmpeg build with CUDA filters (the gyan.dev / BtbN "full" Windows builds have them) and 8-bit 4:2:0 H.264 inputs. Use `scripts/bench-decode.ps1` on the target machine to compare.
+
+## High-rate inputs (e.g. 6× 1080p60)
+
+Every input frame is decoded even if the output frame rate is lower, so six 1080p60 feeds mean 360 full-HD decodes per second. Each input decoder uses `FfmpegOptions.DecoderThreads` threads (default 4, about 3 frames of fixed decode delay). If the mosaic falls behind real time, the backlog builds up in the UDP input buffer and **latency keeps growing**. Watch ffmpeg's `speed=` in stderr: it must stay at or above `1.0x`. If it doesn't, raise `DecoderThreads`, lower the input frame rate, or try `HardwareDecode` with `hwAccel: "nvidia"`.
 
 ## Troubleshooting
 

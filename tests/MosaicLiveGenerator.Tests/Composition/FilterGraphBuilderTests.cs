@@ -193,4 +193,101 @@ public class FilterGraphBuilderTests
 
         Assert.Contains("drawtext=text='A':x=10:y=10:fontsize=24", graph);
     }
+
+    // ---- CUDA (NVDEC) frames: scale on GPU, download only the tile ----
+
+    [Fact]
+    public void Cuda_Letterbox_ScalesOnGpuThenDownloadsThenPads()
+    {
+        var chain = FilterGraphBuilder.BuildSourceChain(
+            inputIndex: 0, slotW: 640, slotH: 540, frameRate: 30,
+            fit: TileFit.Letterbox, backgroundColor: "black",
+            label: null, labelFontSize: 18, cudaFrames: true);
+
+        Assert.Equal(
+            "[0:v]setpts=PTS-STARTPTS,fps=30," +
+            "scale_cuda=w='trunc(iw*min(640/iw,540/ih)/2)*2':h='trunc(ih*min(640/iw,540/ih)/2)*2'," +
+            "hwdownload,format=nv12," +
+            "pad=640:540:(ow-iw)/2:(oh-ih)/2:color=black[v0]",
+            chain);
+    }
+
+    [Fact]
+    public void Cuda_Crop_ScalesToCoverThenCrops()
+    {
+        var chain = FilterGraphBuilder.BuildSourceChain(
+            inputIndex: 1, slotW: 640, slotH: 360, frameRate: 30,
+            fit: TileFit.Crop, backgroundColor: "black",
+            label: null, labelFontSize: 18, cudaFrames: true);
+
+        Assert.Equal(
+            "[1:v]setpts=PTS-STARTPTS,fps=30," +
+            "scale_cuda=w='trunc((iw*max(640/iw,360/ih)+1)/2)*2':h='trunc((ih*max(640/iw,360/ih)+1)/2)*2'," +
+            "hwdownload,format=nv12,crop=640:360[v1]",
+            chain);
+    }
+
+    [Fact]
+    public void Cuda_Stretch_EvenSlot_NoCpuScale()
+    {
+        var chain = FilterGraphBuilder.BuildSourceChain(
+            inputIndex: 2, slotW: 320, slotH: 180, frameRate: 25,
+            fit: TileFit.Stretch, backgroundColor: "black",
+            label: null, labelFontSize: 18, cudaFrames: true);
+
+        Assert.Equal("[2:v]setpts=PTS-STARTPTS,fps=25,scale_cuda=320:180,hwdownload,format=nv12[v2]", chain);
+    }
+
+    [Fact]
+    public void Cuda_Stretch_OddSlot_GpuEvenThenCpuToExact()
+    {
+        var chain = FilterGraphBuilder.BuildSourceChain(
+            inputIndex: 0, slotW: 641, slotH: 361, frameRate: 25,
+            fit: TileFit.Stretch, backgroundColor: "black",
+            label: null, labelFontSize: 18, cudaFrames: true);
+
+        Assert.Contains("scale_cuda=640:360,hwdownload,format=nv12,scale=641:361[v0]", chain);
+    }
+
+    [Fact]
+    public void Cuda_Label_DrawtextAfterDownload()
+    {
+        var chain = FilterGraphBuilder.BuildSourceChain(
+            inputIndex: 0, slotW: 640, slotH: 540, frameRate: 30,
+            fit: TileFit.Letterbox, backgroundColor: "black",
+            label: "CAM 1", labelFontSize: 18, cudaFrames: true);
+
+        Assert.True(chain.IndexOf("hwdownload") < chain.IndexOf("drawtext"));
+    }
+
+    [Fact]
+    public void FullGraph_CudaFrames_EverySourceUsesScaleCuda()
+    {
+        var sources = new[]
+        {
+            new SourcePlacement(0, new PixelRect(0, 0, 960, 540), TileFit.Letterbox, null),
+            new SourcePlacement(1, new PixelRect(960, 0, 960, 540), TileFit.Crop, null),
+        };
+        var graph = FilterGraphBuilder.BuildFullGraph(sources, 1920, 1080, 30, new LayoutOptions(), cudaFrames: true);
+
+        Assert.Equal(2, CountOccurrences(graph, "scale_cuda="));
+        Assert.Equal(2, CountOccurrences(graph, "hwdownload"));
+    }
+
+    [Fact]
+    public void FullGraph_Default_NoCuda()
+    {
+        var sources = new[] { new SourcePlacement(0, new PixelRect(0, 0, 960, 540), TileFit.Letterbox, null) };
+        var graph = FilterGraphBuilder.BuildFullGraph(sources, 1920, 1080, 30, new LayoutOptions());
+
+        Assert.DoesNotContain("cuda", graph);
+        Assert.DoesNotContain("hwdownload", graph);
+    }
+
+    private static int CountOccurrences(string s, string sub)
+    {
+        var n = 0;
+        for (var i = s.IndexOf(sub); i >= 0; i = s.IndexOf(sub, i + sub.Length)) n++;
+        return n;
+    }
 }

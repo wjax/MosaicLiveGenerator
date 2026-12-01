@@ -30,6 +30,49 @@ public class MosaicSessionValidationTests
         Assert.Throws<MosaicConfigurationException>(() => new MosaicSession(options));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(65)]
+    public void DecoderThreadsOutOfRange_Throws(int threads)
+    {
+        var options = new MosaicSessionOptions(
+            Sources: new[] { U("udp://127.0.0.1:5001") },
+            Layout: Layout.Grid(1, 1),
+            Output: new OutputOptions(new Uri("udp://127.0.0.1:5000")),
+            Ffmpeg: new FfmpegOptions(DecoderThreads: threads));
+
+        var ex = Assert.Throws<MosaicConfigurationException>(() => new MosaicSession(options));
+        Assert.Contains("DecoderThreads", ex.Message);
+    }
+
+    [Fact]
+    public void UdpFifoSizeZero_Throws()
+    {
+        var options = new MosaicSessionOptions(
+            Sources: new[] { U("udp://127.0.0.1:5001") },
+            Layout: Layout.Grid(1, 1),
+            Output: new OutputOptions(new Uri("udp://127.0.0.1:5000")),
+            Ffmpeg: new FfmpegOptions(UdpFifoSize: 0));
+
+        var ex = Assert.Throws<MosaicConfigurationException>(() => new MosaicSession(options));
+        Assert.Contains("UdpFifoSize", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(65)]
+    public void ExtraHwFramesOutOfRange_Throws(int n)
+    {
+        var options = new MosaicSessionOptions(
+            Sources: new[] { U("udp://127.0.0.1:5001") },
+            Layout: Layout.Grid(1, 1),
+            Output: new OutputOptions(new Uri("udp://127.0.0.1:5000")),
+            Ffmpeg: new FfmpegOptions(ExtraHwFrames: n));
+
+        var ex = Assert.Throws<MosaicConfigurationException>(() => new MosaicSession(options));
+        Assert.Contains("ExtraHwFrames", ex.Message);
+    }
+
     [Fact]
     public void OutputSchemeMismatch_Throws()
     {

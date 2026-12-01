@@ -72,11 +72,23 @@ var options = new MosaicSessionOptions(
     LayoutChrome: new LayoutOptions(
         BackgroundColor: config.Chrome?.BackgroundColor ?? "black",
         BorderPx: config.Chrome?.BorderPx ?? 0,
+        BorderColor: config.Chrome?.BorderColor ?? "white",
         ShowLabels: config.Chrome?.ShowLabels ?? false,
+        LabelFontSize: config.Chrome?.LabelFontSize ?? 18,
         LabelFontFile: config.Chrome?.LabelFontFile),
-    Ffmpeg: resolvedFfmpegPath is not null
-        ? new FfmpegOptions(BinaryPath: resolvedFfmpegPath)
-        : null);
+    Ffmpeg: new FfmpegOptions(
+        BinaryPath: resolvedFfmpegPath,
+        LogStderr: config.Ffmpeg?.LogStderr ?? true,
+        StartupTimeout: config.Ffmpeg?.StartupTimeoutSeconds is double t ? TimeSpan.FromSeconds(t) : default,
+        DecoderThreads: config.Ffmpeg?.DecoderThreads ?? 4,
+        HardwareDecode: config.Ffmpeg?.HardwareDecode ?? false,
+        UdpFifoSize: config.Ffmpeg?.UdpFifoSize ?? 1_000_000,
+        ExtraHwFrames: config.Ffmpeg?.ExtraHwFrames ?? 4));
+
+Console.WriteLine(
+    $"[config] hwAccel={options.Output.HwAccel} hardwareDecode={options.Ffmpeg!.HardwareDecode} " +
+    $"decoderThreads={options.Ffmpeg.DecoderThreads} udpFifoSize={options.Ffmpeg.UdpFifoSize} " +
+    $"extraHwFrames={options.Ffmpeg.ExtraHwFrames} output={options.Output.Width}x{options.Output.Height}@{options.Output.FrameRate}");
 
 await using var session = new MosaicSession(options, logger);
 session.StateChanged += (_, e) => Console.WriteLine($"[state] {e.OldState} -> {e.NewState}");
@@ -136,5 +148,10 @@ internal record SmokeSource(string Name, string Uri, string Protocol, string? Fi
 internal record SmokeGrid(int Rows, int Cols);
 internal record SmokeCell(double X, double Y, double Width, double Height);
 internal record SmokeOutput(string Uri, string Protocol, int? Width, int? Height, int? FrameRate, int? BitrateKbps, int? GopSeconds, bool? LowLatency, string? HwAccel = null);
-internal record SmokeChrome(string? BackgroundColor, int? BorderPx, bool? ShowLabels, string? LabelFontFile = null);
-internal record SmokeFfmpeg(string? BinaryPath);
+internal record SmokeChrome(
+    string? BackgroundColor, int? BorderPx, bool? ShowLabels, string? LabelFontFile = null,
+    string? BorderColor = null, int? LabelFontSize = null);
+internal record SmokeFfmpeg(
+    string? BinaryPath, int? DecoderThreads = null, bool? HardwareDecode = null,
+    bool? LogStderr = null, double? StartupTimeoutSeconds = null,
+    int? UdpFifoSize = null, int? ExtraHwFrames = null);

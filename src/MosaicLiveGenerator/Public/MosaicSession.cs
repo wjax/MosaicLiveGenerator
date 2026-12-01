@@ -410,6 +410,15 @@ public sealed class MosaicSession : IAsyncDisposable
             throw new MosaicConfigurationException("Output.BitrateKbps must be positive.");
         if (o.Output.GopSeconds < 1)
             throw new MosaicConfigurationException("Output.GopSeconds must be >= 1.");
+        if (o.Ffmpeg is { DecoderThreads: < 0 or > 64 })
+            throw new MosaicConfigurationException(
+                $"Ffmpeg.DecoderThreads must be in [0,64], got {o.Ffmpeg.DecoderThreads}.");
+        if (o.Ffmpeg is { UdpFifoSize: < 1 })
+            throw new MosaicConfigurationException(
+                $"Ffmpeg.UdpFifoSize must be >= 1, got {o.Ffmpeg.UdpFifoSize}.");
+        if (o.Ffmpeg is { ExtraHwFrames: < 0 or > 64 })
+            throw new MosaicConfigurationException(
+                $"Ffmpeg.ExtraHwFrames must be in [0,64], got {o.Ffmpeg.ExtraHwFrames}.");
     }
 
     private static bool SchemeMatchesProtocol(OutputOptions o) => (o.Protocol, o.Uri.Scheme) switch

@@ -35,5 +35,9 @@ public class OptionsTests
 
         Assert.Null(f.BinaryPath);
         Assert.True(f.LogStderr);
+        Assert.Equal(4, f.DecoderThreads);
+        Assert.False(f.HardwareDecode);
+        Assert.Equal(1_000_000, f.UdpFifoSize);
+        Assert.Equal(4, f.ExtraHwFrames);
     }
 }
