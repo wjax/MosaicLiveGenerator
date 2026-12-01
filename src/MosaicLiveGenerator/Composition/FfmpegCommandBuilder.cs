@@ -25,11 +25,17 @@ internal static class FfmpegCommandBuilder
             "-y",
         };
 
+        var ffmpeg = options.Ffmpeg ?? new FfmpegOptions();
+        var decodeHw = ffmpeg.HardwareDecode ? options.Output.HwAccel : HwAccel.None;
         for (var i = 0; i < options.Sources.Count; i++)
-            args.AddRange(InputArgBuilder.Build(options.Sources[i], i, sdpDirectory));
+            args.AddRange(InputArgBuilder.Build(
+                options.Sources[i], i, sdpDirectory, decodeHw, ffmpeg.DecoderThreads,
+                ffmpeg.UdpFifoSize, ffmpeg.ExtraHwFrames));
 
+        // NVDEC frames stay on the GPU until scale_cuda shrinks them to tile size.
+        var cudaFrames = decodeHw == HwAccel.Nvidia;
         var graph = FilterGraphBuilder.BuildFullGraph(
-            placements, canvasW, canvasH, options.Output.FrameRate, chrome);
+            placements, canvasW, canvasH, options.Output.FrameRate, chrome, cudaFrames);
 
         args.Add("-filter_complex");
         args.Add(graph);

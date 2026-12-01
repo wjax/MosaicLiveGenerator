@@ -1,9 +1,9 @@
 {
   "sources": [
-    { "name": "cam1", "uri": "udp://239.0.0.1:5001", "protocol": "MpegTsUdp" },
-    { "name": "cam2", "uri": "udp://239.0.0.1:5002", "protocol": "MpegTsUdp" },
-    { "name": "cam3", "uri": "udp://239.0.0.1:5003", "protocol": "MpegTsUdp" },
-    { "name": "cam4", "uri": "udp://239.0.0.1:5004", "protocol": "MpegTsUdp" }
+    { "name": "cam1", "uri": "udp://239.0.0.1:5001", "protocol": "MpegTsUdp", "fit": "Letterbox" },
+    { "name": "cam2", "uri": "udp://239.0.0.1:5002", "protocol": "MpegTsUdp", "fit": "Letterbox" },
+    { "name": "cam3", "uri": "udp://239.0.0.1:5003", "protocol": "MpegTsUdp", "fit": "Letterbox" },
+    { "name": "cam4", "uri": "udp://239.0.0.1:5004", "protocol": "MpegTsUdp", "fit": "Letterbox" }
   ],
   "grid": { "rows": 2, "cols": 2 },
   "output": {
@@ -18,8 +18,20 @@
     "hwAccel": "nvidia"
   },
   "chrome": {
+    "backgroundColor": "black",
     "borderPx": 2,
+    "borderColor": "white",
     "showLabels": true,
+    "labelFontSize": 18,
     "labelFontFile": "C:/Windows/Fonts/arial.ttf"
+  },
+  "ffmpeg": {
+    "binaryPath": null,
+    "logStderr": true,
+    "startupTimeoutSeconds": 10,
+    "decoderThreads": 4,
+    "hardwareDecode": false,
+    "udpFifoSize": 1000000,
+    "extraHwFrames": 4
   }
 }

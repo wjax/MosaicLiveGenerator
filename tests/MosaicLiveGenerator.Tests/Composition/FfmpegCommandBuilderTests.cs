@@ -73,4 +73,81 @@ public class FfmpegCommandBuilderTests
         Assert.Equal(0, placements[0].Rect.X);
         Assert.Equal(960, placements[1].Rect.X); // 1920/2
     }
+
+    private static MosaicSessionOptions TwoSources(HwAccel hw, FfmpegOptions? ffmpeg = null) => new(
+        Sources: new[] {
+            new VideoSource("a", new Uri("udp://127.0.0.1:5001"), SourceProtocol.MpegTsUdp),
+            new VideoSource("b", new Uri("udp://127.0.0.1:5002"), SourceProtocol.MpegTsUdp),
+        },
+        Layout: Layout.Grid(1, 2),
+        Output: new OutputOptions(new Uri("udp://127.0.0.1:6000"), HwAccel: hw),
+        Ffmpeg: ffmpeg);
+
+    [Fact]
+    public void NvidiaOutput_HardwareDecodeOptIn_DecodesEveryInputWithCuda()
+    {
+        var (args, _) = FfmpegCommandBuilder.Build(
+            TwoSources(HwAccel.Nvidia, new FfmpegOptions(HardwareDecode: true)), "/tmp");
+
+        Assert.Equal(2, args.Count(a => a == "-hwaccel"));
+        Assert.Equal(2, args.Count(a => a == "-hwaccel_output_format"));
+        Assert.Equal(4, args.Count(a => a == "cuda")); // -hwaccel cuda + -hwaccel_output_format cuda, per input
+        // all -hwaccel flags are input options: they precede the filter graph
+        Assert.True(args.ToList().LastIndexOf("-hwaccel") < args.ToList().IndexOf("-filter_complex"));
+        var graph = args[args.ToList().IndexOf("-filter_complex") + 1];
+        Assert.Contains("scale_cuda=", graph);
+    }
+
+    [Fact]
+    public void IntelOutput_HardwareDecode_UsesCpuGraph()
+    {
+        var (args, _) = FfmpegCommandBuilder.Build(
+            TwoSources(HwAccel.Intel, new FfmpegOptions(HardwareDecode: true)), "/tmp");
+
+        var graph = args[args.ToList().IndexOf("-filter_complex") + 1];
+        Assert.DoesNotContain("scale_cuda", graph);
+        Assert.Contains("auto", args);
+    }
+
+    [Fact]
+    public void HardwareDecodeOffByDefault_KeepsSoftwareDecode()
+    {
+        var (args, _) = FfmpegCommandBuilder.Build(TwoSources(HwAccel.Nvidia), "/tmp");
+
+        Assert.DoesNotContain("-hwaccel", args);
+        Assert.Contains("h264_nvenc", args); // encode still on GPU
+        Assert.DoesNotContain("scale_cuda", args[args.ToList().IndexOf("-filter_complex") + 1]);
+    }
+
+    [Fact]
+    public void SoftwareOutput_NoHwaccel_DefaultDecoderThreads()
+    {
+        var (args, _) = FfmpegCommandBuilder.Build(TwoSources(HwAccel.None), "/tmp");
+
+        Assert.DoesNotContain("-hwaccel", args);
+        var list = args.ToList();
+        var t = list.IndexOf("-threads");
+        Assert.Equal("4", list[t + 1]);
+    }
+
+    [Fact]
+    public void DecoderThreads_FromFfmpegOptions()
+    {
+        var (args, _) = FfmpegCommandBuilder.Build(
+            TwoSources(HwAccel.None, new FfmpegOptions(DecoderThreads: 2)), "/tmp");
+
+        var list = args.ToList();
+        Assert.Equal(2, list.Select((a, i) => (a, i)).Count(x => x.a == "-threads" && list[x.i + 1] == "2"));
+    }
+
+    [Fact]
+    public void FfmpegOptions_FifoAndHwFrames_ReachEveryInput()
+    {
+        var (args, _) = FfmpegCommandBuilder.Build(
+            TwoSources(HwAccel.Nvidia, new FfmpegOptions(HardwareDecode: true, UdpFifoSize: 5300, ExtraHwFrames: 8)), "/tmp");
+
+        Assert.Equal(2, args.Count(a => a.Contains("fifo_size=5300&")));
+        var list = args.ToList();
+        Assert.Equal(2, list.Select((a, i) => (a, i)).Count(x => x.a == "-extra_hw_frames" && list[x.i + 1] == "8"));
+    }
 }
